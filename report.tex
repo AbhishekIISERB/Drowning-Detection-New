@@ -1,0 +1,542 @@
+\documentclass[12pt,a4paper]{article}
+
+% ─── Packages ───────────────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{abstract}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit}
+
+% ─── Hyperref Setup ──────────────────────────────────────────────────────────
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    urlcolor=blue!70!black,
+    citecolor=green!60!black,
+    pdftitle={Real-Time Drowning Detection System},
+    pdfauthor={Abhishek Singh},
+    pdfsubject={Computer Vision, Deep Learning, IoT},
+}
+
+% ─── Page Style ──────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\textit{Drowning Detection System}}
+\lhead{\textit{Technical Report}}
+\rfoot{\thepage}
+\setlength{\headheight}{15pt}
+
+% ─── Section Formatting ──────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{blue!80!black}}{\thesection}{1em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{blue!60!black}}{\thesubsection}{1em}{}
+
+% ─── Code Listing Style ──────────────────────────────────────────────────────
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codeframe}{RGB}{200,200,200}
+\definecolor{codekw}{RGB}{0,80,160}
+\definecolor{codecomment}{RGB}{60,120,60}
+\definecolor{codestring}{RGB}{160,40,0}
+
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{codekw},
+    commentstyle=\itshape\color{codecomment},
+    stringstyle=\color{codestring},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=8pt,
+    tabsize=4,
+    showstringspaces=false,
+    breaklines=true,
+    captionpos=b,
+}
+
+\lstdefinestyle{ardustyle}{
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeframe},
+    language=C++,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{codekw},
+    commentstyle=\itshape\color{codecomment},
+    stringstyle=\color{codestring},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=8pt,
+    tabsize=4,
+    showstringspaces=false,
+    breaklines=true,
+    captionpos=b,
+}
+
+% ─── Title Block ─────────────────────────────────────────────────────────────
+\title{%
+    \vspace{-0.5cm}
+    {\LARGE\bfseries Real-Time Drowning Detection System}\\[0.4em]
+    {\large Using Computer Vision, Deep Learning, and IoT Alerting}\\[0.3em]
+    \rule{\linewidth}{0.8pt}
+}
+\author{
+    \textbf{Abhishek Singh}\\
+    \small Indian Institute of Science Education and Research Bhopal (IISER-B)\\[0.2em]
+    \small \href{https://github.com/AbhishekIISERB/Drowning-Detection}{github.com/AbhishekIISERB/Drowning-Detection}
+}
+\date{\today}
+
+% ─── Document ────────────────────────────────────────────────────────────────
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+% ─── Abstract ────────────────────────────────────────────────────────────────
+\begin{abstract}
+\noindent
+Drowning is one of the leading causes of accidental death worldwide, particularly in
+swimming pools and other supervised aquatic environments. This report presents a
+real-time drowning detection system that integrates computer vision, deep learning,
+and IoT hardware alerting to identify and respond to potential drowning incidents
+automatically. The system employs YOLOv3 for person detection and a custom
+Convolutional Neural Network (CNN) for swimming-state classification (\emph{drowning}
+vs.\ \emph{normal}). For multi-person scenarios, a centroid-distance heuristic is
+applied. Upon detection, an audio alarm is triggered on the host machine and a
+visual alert is simultaneously displayed on an OLED module driven by a
+microcontroller, enabling immediate human intervention.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =============================================================================
+\section{Introduction}
+% =============================================================================
+
+Aquatic accidents remain a critical public-safety challenge. According to the World
+Health Organisation, drowning accounts for approximately 236,000 deaths per year,
+making it the third leading cause of unintentional injury death globally. Traditional
+supervision approaches---lifeguards and manual CCTV monitoring---are prone to
+human error, fatigue, and distraction.
+
+Automated, vision-based drowning detection offers a complementary safeguard: a
+tireless, low-latency monitoring layer that can escalate alerts faster than a human
+observer. This project demonstrates an end-to-end pipeline combining:
+
+\begin{itemize}[leftmargin=*, label=\textbullet]
+    \item \textbf{YOLOv3} object detection to localise persons in each video frame;
+    \item a \textbf{custom CNN classifier} (trained on aquatic footage) to distinguish drowning from normal swimming;
+    \item a \textbf{centroid-proximity heuristic} for multi-person scenes where bodies may obstruct one another;
+    \item an \textbf{IoT alerting subsystem} (Arduino-compatible microcontroller + 0.91\,in OLED display) for physical, on-site warnings.
+\end{itemize}
+
+% =============================================================================
+\section{System Architecture}
+% =============================================================================
+
+The system is divided into three major layers, as illustrated in Figure~\ref{fig:arch}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    % ── styles ──────────────────────────────────────────────────────────────
+    every node/.style={font=\small\sffamily},
+    box/.style={rectangle, rounded corners=4pt, draw, thick,
+                minimum width=2.2cm, minimum height=0.75cm, text centered,
+                inner sep=4pt},
+    bluebox/.style  ={box, fill=blue!12,   draw=blue!60!black},
+    greenbox/.style ={box, fill=green!12,  draw=green!60!black},
+    orangebox/.style={box, fill=orange!15, draw=orange!70!black},
+    redbox/.style   ={box, fill=red!10,    draw=red!60!black},
+    arr/.style={-Stealth, thick, draw=gray!60},
+    lbl/.style={font=\tiny\sffamily, fill=white, inner sep=1pt},
+]
+
+% ── Row 1: video source ──────────────────────────────────────────────────────
+\node[bluebox] (cam) at (0,0) {Camera / Video};
+
+% ── Row 2: YOLOv3 ───────────────────────────────────────────────────────────
+\node[bluebox] (yolo) at (0,-1.4) {YOLOv3 Detection};
+
+% ── Row 3: branch ───────────────────────────────────────────────────────────
+\node[orangebox] (cnn)  at (-3.0,-2.8) {Custom CNN};
+\node[bluebox]   (zero) at ( 0.0,-2.8) {No Person};
+\node[greenbox]  (cnt)  at ( 3.0,-2.8) {Centroid Calc.};
+
+% ── Row 4: sub-step ─────────────────────────────────────────────────────────
+\node[greenbox] (heur) at (3.0,-4.2) {Distance Heuristic};
+
+% ── Row 5: decision ─────────────────────────────────────────────────────────
+\node[redbox] (dec) at (-1.5,-5.6) {Drowning Detected?};
+
+% ── Row 6: outputs ──────────────────────────────────────────────────────────
+\node[redbox]   (snd)  at (-4.0,-7.0) {Audio Alarm};
+\node[redbox]   (oled) at (-1.5,-7.0) {OLED Alert};
+\node[greenbox] (bbox) at ( 1.2,-7.0) {Draw BBox};
+
+% ── Arrows ───────────────────────────────────────────────────────────────────
+\draw[arr] (cam)  -- (yolo);
+\draw[arr] (yolo) -- node[lbl, left ]{1 person}   (cnn);
+\draw[arr] (yolo) -- node[lbl       ]{0 persons}  (zero);
+\draw[arr] (yolo) -- node[lbl, right]{$>$1 person}(cnt);
+\draw[arr] (cnt)  -- (heur);
+\draw[arr] (cnn)  |- (dec);
+\draw[arr] (heur) |- (dec);
+\draw[arr] (dec)  -- node[lbl, left ]{Yes} (snd);
+\draw[arr] (dec)  -- node[lbl       ]{Yes} (oled);
+\draw[arr] (dec)  -- node[lbl, right]{No}  (bbox);
+
+\end{tikzpicture}
+\caption{High-level architecture of the drowning detection pipeline.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Video Acquisition Layer}
+The system accepts two types of input:
+\begin{enumerate}[leftmargin=*, label=\arabic*.]
+    \item \textbf{Live webcam} --- a device index (integer string) is passed via \texttt{--source}.
+    \item \textbf{Pre-recorded video} --- a filename in the \texttt{videos/} folder is passed via \texttt{--source}.
+\end{enumerate}
+Frames are decoded using \textbf{OpenCV} (\texttt{cv2.VideoCapture}).
+
+\subsection{Detection \& Classification Layer}
+Each frame undergoes:
+\begin{enumerate}[leftmargin=*, label=\arabic*.]
+    \item \textbf{Person detection} via YOLOv3 (\texttt{cvlib.detect\_common\_objects}), returning bounding-boxes, labels, and confidence scores.
+    \item \textbf{Branch selection} based on the number of detected persons:
+    \begin{itemize}
+        \item \emph{Exactly one person}: the entire frame is resized to $224\times224$ pixels and fed to the CNN classifier.
+        \item \emph{More than one person}: centroid-distance heuristic (Section~\ref{sec:heuristic}) is applied.
+        \item \emph{No person detected}: the raw frame is displayed unchanged.
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Alerting Layer}
+When a drowning state is flagged:
+\begin{itemize}[leftmargin=*, label=\textbullet]
+    \item The bounding box is recoloured \textbf{red} and labelled \texttt{ALERT DROWNING}.
+    \item An \textbf{audio alarm} (\texttt{sound/alarm.mp3}) is played on a background thread.
+    \item An optional \textbf{serial signal} is transmitted to a microcontroller driving an SSD1306 OLED display.
+\end{itemize}
+
+% =============================================================================
+\section{YOLOv3 Object Detection}
+% =============================================================================
+
+\subsection{Overview}
+YOLO (\emph{You Only Look Once}) treats object detection as a single regression
+problem: a single neural-network pass predicts bounding boxes and class
+probabilities simultaneously. YOLOv3 uses a \emph{Darknet-53} backbone and
+predicts at three scales to improve detection of small objects.
+
+\subsection{Integration}
+The project's \texttt{cvlib} wrapper (\texttt{object\_detection.py}) downloads the
+YOLOv3 configuration and weights on first run, then calls
+\texttt{cv2.dnn.readNet} to load the model:
+
+\begin{lstlisting}[style=pythonstyle, caption={YOLOv3 initialisation in \texttt{cvlib/object\_detection.py}.}]
+net = cv2.dnn.readNet(weights_file_abs_path, config_file_abs_path)
+blob = cv2.dnn.blobFromImage(image, 0.00392, (416,416),
+                              (0,0,0), True, crop=False)
+net.setInput(blob)
+outs = net.forward(get_output_layers(net))
+\end{lstlisting}
+
+Non-Maximum Suppression (NMS) is applied with a confidence threshold of 0.5 and
+an NMS threshold of 0.3 to eliminate duplicate detections.
+
+% =============================================================================
+\section{Custom CNN Classifier}
+% =============================================================================
+
+\subsection{Architecture}
+The \texttt{CustomCNN} model (defined in \texttt{DrownDetect.py}) is a lightweight
+four-block convolutional network followed by fully-connected layers:
+
+\begin{table}[H]
+\centering
+\caption{Layer summary of \texttt{CustomCNN}.}
+\begin{tabular}{llll}
+\toprule
+\textbf{Layer} & \textbf{Type} & \textbf{Out Channels} & \textbf{Kernel} \\
+\midrule
+\texttt{conv1} & Conv2D + ReLU + MaxPool & 16  & $5\times5$ \\
+\texttt{conv2} & Conv2D + ReLU + MaxPool & 32  & $5\times5$ \\
+\texttt{conv3} & Conv2D + ReLU + MaxPool & 64  & $3\times3$ \\
+\texttt{conv4} & Conv2D + ReLU + MaxPool & 128 & $5\times5$ \\
+Adaptive AvgPool & Global Avg Pooling    & 128 & --- \\
+\texttt{fc1}   & Linear + ReLU          & 256 & --- \\
+\texttt{fc2}   & Linear (logits)        & $N_\text{classes}$ & --- \\
+\bottomrule
+\end{tabular}
+\label{tab:cnn}
+\end{table}
+
+\noindent The number of output neurons $N_\text{classes}$ is determined at runtime from the
+label binariser (\texttt{lb.pkl}), encoding two classes: \texttt{drowning} and \texttt{normal}.
+
+\subsection{Forward Pass}
+\begin{equation}
+    \mathbf{z}^{(l)} = \mathrm{MaxPool}\!\left(\mathrm{ReLU}\!\left(\mathbf{W}^{(l)} * \mathbf{z}^{(l-1)} + \mathbf{b}^{(l)}\right)\right), \quad l \in \{1,2,3,4\}
+\end{equation}
+After the fourth block, Adaptive Average Pooling reduces spatial dimensions to
+$1\times1$, yielding a 128-dimensional feature vector projected through two linear
+layers to produce class logits.
+
+\subsection{Inference Pipeline}
+\begin{lstlisting}[style=pythonstyle, caption={CNN inference on a single frame.}]
+pil_image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+pil_image = aug(image=np.array(pil_image))['image']   # resize 224x224
+pil_image = np.transpose(pil_image, (2,0,1)).astype(np.float32)
+pil_image = torch.tensor(pil_image).unsqueeze(0)
+with torch.no_grad():
+    outputs = model(pil_image)
+    _, preds = torch.max(outputs.data, 1)
+print("Swimming status:", lb.classes_[preds])
+\end{lstlisting}
+
+% =============================================================================
+\section{Multi-Person Heuristic}
+\label{sec:heuristic}
+% =============================================================================
+
+When multiple persons are detected, running the CNN per bounding box would be
+expensive and inaccurate due to occlusion. A \emph{centroid-proximity heuristic}
+is applied instead:
+
+\begin{enumerate}[leftmargin=*, label=\arabic*.]
+    \item Compute the centroid for each bounding box:
+    \begin{equation}
+        c_x^{(i)} = \frac{x_1^{(i)} + x_2^{(i)}}{2}, \quad
+        c_y^{(i)} = \frac{y_1^{(i)} + y_2^{(i)}}{2}
+    \end{equation}
+    \item Compute pairwise Euclidean distances:
+    \begin{equation}
+        d_{ij} = \sqrt{\left(c_x^{(i)}-c_x^{(j)}\right)^2 + \left(c_y^{(i)}-c_y^{(j)}\right)^2}
+    \end{equation}
+    \item If $\min_{i<j}(d_{ij}) < 50\,\text{px}$, set \textbf{isDrowning = True}.
+\end{enumerate}
+
+The 50-pixel threshold represents bodies in close physical contact (e.g.\ a
+lifeguard assisting a distressed swimmer)---a strong indicator of an aquatic
+emergency.
+
+% =============================================================================
+\section{IoT Alerting Subsystem}
+% =============================================================================
+
+\noindent
+\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule}
+\textbf{Note --- This integration can be enabled in the current codebase.}\\
+The serial communication code already exists in \texttt{DrownDetect.py} and
+\texttt{cvlib/object\_detection.py} but is commented out. To activate the
+hardware alert, simply:
+\begin{enumerate}[leftmargin=2em, topsep=2pt, itemsep=1pt]
+  \item Connect the Arduino-compatible board via USB.
+  \item Uncomment the \texttt{import serial} statement and the
+        \texttt{ser = serial.Serial(\ldots)} lines in both files, updating the
+        COM port (e.g.\ \texttt{/dev/ttyUSB0} on Linux/macOS or \texttt{COM3}
+        on Windows).
+  \item Flash the provided \texttt{.ino} sketch to the board.
+  \item Run the detector as normal --- drowning events will now
+        simultaneously trigger the on-screen alert \emph{and} the physical
+        OLED display.
+\end{enumerate}
+\end{minipage}}
+
+\vspace{0.5em}
+\subsection{Hardware Components}
+\begin{table}[H]
+\centering
+\caption{Hardware used in the alerting subsystem.}
+\begin{tabular}{lll}
+\toprule
+\textbf{Component} & \textbf{Specification} & \textbf{Role} \\
+\midrule
+Microcontroller & Arduino-compatible (D-series pins) & Serial + display control \\
+OLED Display    & SSD1306, 0.91\,in, 128$\times$32\,px, I2C & Visual alert \\
+LED             & Pin D0                               & Binary status indicator \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Firmware}
+The Arduino firmware listens on the serial port at 9600 baud. When data is
+received, it turns on the LED, displays \texttt{"Alert : Drowning!"} on the OLED,
+and blinks the display at 500\,ms intervals. When the serial buffer clears, the
+display reverts to \texttt{"Normal"} and the LED turns off.
+
+\begin{lstlisting}[style=ardustyle, caption={Core alert logic in the Arduino firmware.}]
+void alert(){
+  display.clearDisplay();
+  display.setTextSize(1.3);
+  display.setTextColor(WHITE);
+  display.setCursor(0, 12);
+  display.println("Alert : Drowning!");
+  display.display();
+}
+void blink(){
+  display.invertDisplay(true);  delay(500);
+  display.invertDisplay(false); delay(500);
+}
+\end{lstlisting}
+
+% =============================================================================
+\section{Software Stack \& Dependencies}
+% =============================================================================
+
+\begin{table}[H]
+\centering
+\caption{Key Python dependencies (\texttt{requirements.txt}).}
+\begin{tabular}{lll}
+\toprule
+\textbf{Library} & \textbf{Version} & \textbf{Purpose} \\
+\midrule
+\texttt{torch}              & 2.2.0   & CNN training / inference \\
+\texttt{opencv-python}      & 4.8.1   & Frame capture, DNN, rendering \\
+\texttt{albumentations}     & 1.3.1   & Image augmentation / resize \\
+\texttt{scikit-learn}       & 1.0.2   & Label binariser \\
+\texttt{joblib}             & 1.3.2   & Serialising \texttt{lb.pkl} \\
+\texttt{Pillow}             & 10.2.0  & PIL image conversion \\
+\texttt{numpy}              & 1.22.0  & Numerical computations \\
+\texttt{playsound}          & 1.3.0   & Audio alarm playback \\
+\texttt{serial}             & 0.0.97  & UART / IoT communication \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================================
+\section{Installation \& Usage}
+% =============================================================================
+
+\subsection{Installation}
+\begin{lstlisting}[language=bash, style=pythonstyle,
+                   caption={Project setup commands.}]
+git clone https://github.com/randhana/Drowning-Detection-.git
+cd Drowning-Detection-
+python -m venv env
+source env/bin/activate    # macOS / Linux
+pip install -r requirements.txt
+\end{lstlisting}
+
+\subsection{Running the Detector}
+\begin{lstlisting}[language=bash, style=pythonstyle,
+                   caption={Running on a video file or webcam.}]
+# Video file (place in videos/ folder first):
+python DrownDetect.py --source your_video.mp4
+
+# Live webcam (device index 0):
+python DrownDetect.py --source 0
+
+# Press 'q' to quit.
+\end{lstlisting}
+
+% =============================================================================
+\section{Processing Flow Walkthrough}
+% =============================================================================
+
+\begin{enumerate}[leftmargin=*, label=\textbf{Step \arabic*.}]
+    \item \textbf{Initialise} --- Load \texttt{lb.pkl} and \texttt{model.pth}; set model to \texttt{eval} mode.
+    \item \textbf{Open stream} --- \texttt{cv2.VideoCapture} opens the webcam or video file.
+    \item \textbf{Frame loop} ---
+        \begin{enumerate}[label=\alph*)]
+            \item Read a frame.
+            \item Run YOLOv3 to obtain bounding boxes and labels.
+            \item \textbf{1 person}: preprocess frame $\to$ CNN $\to$ predict label.
+            \item \textbf{$>$1 person}: compute centroids $\to$ pairwise distances $\to$ threshold.
+            \item \textbf{0 persons}: pass frame unchanged.
+        \end{enumerate}
+    \item \textbf{Visualise} --- Draw coloured bounding boxes (green = normal, red = alert).
+    \item \textbf{Alert} --- If drowning, spawn a background thread for the audio alarm.
+    \item \textbf{Display} --- Show the annotated frame in an OpenCV window.
+    \item \textbf{Terminate} --- Exit after 500 frames (single-person mode) or on \textbf{Q} press.
+\end{enumerate}
+
+% =============================================================================
+\section{Limitations \& Future Work}
+% =============================================================================
+
+\subsection{Current Limitations}
+\begin{itemize}[leftmargin=*, label=\textbullet]
+    \item CNN may generalise poorly to novel pool environments and lighting conditions.
+    \item Single-person detection is capped at 500 frames, preventing indefinite monitoring.
+    \item The 50-pixel centroid threshold is not calibrated for different resolutions or focal lengths.
+    \item Serial communication to the microcontroller is commented out and must be manually re-enabled.
+    \item The system currently supports only one video stream at a time.
+\end{itemize}
+
+\subsection{Future Directions}
+\begin{itemize}[leftmargin=*, label=\textbullet]
+    \item \textbf{Pose estimation} (MediaPipe / OpenPose) for body-keypoint-based classification.
+    \item \textbf{Temporal modelling} via LSTM or transformer over a sliding window of frames.
+    \item \textbf{Multi-camera fusion} with a centralised alerting dashboard.
+    \item \textbf{Edge deployment} on NVIDIA Jetson Nano or Raspberry Pi 5 with TensorRT-optimised YOLOv8.
+    \item \textbf{Automatic sensor calibration} to adapt thresholds to each camera's field of view.
+    \item \textbf{MQTT / cloud push notifications} to reach lifeguards' smartphones.
+\end{itemize}
+
+% =============================================================================
+\section{Conclusion}
+% =============================================================================
+
+This project demonstrates a functional, real-time drowning detection pipeline that
+combines deep learning classification and geometric heuristics with an IoT alert
+subsystem. The system processes live or recorded video, identifies drowning events,
+and triggers both software (audio) and hardware (OLED, LED) alerts within a single
+frame cycle. The modular design allows each component to be upgraded independently,
+forming a solid foundation for a production-grade aquatic safety system.
+
+% ─── References ──────────────────────────────────────────────────────────────
+\begin{thebibliography}{9}
+
+\bibitem{yolov3}
+J.~Redmon and A.~Farhadi,
+\textit{YOLOv3: An Incremental Improvement},
+arXiv preprint arXiv:1804.02767, 2018.
+
+\bibitem{opencv}
+G.~Bradski,
+\textit{The OpenCV Library},
+Dr.~Dobb's Journal of Software Tools, 2000.
+
+\bibitem{pytorch}
+A.~Paszke et~al.,
+\textit{PyTorch: An Imperative Style, High-Performance Deep Learning Library},
+NeurIPS, 2019.
+
+\bibitem{ssd1306}
+Adafruit Industries,
+\textit{Adafruit SSD1306 OLED Displays Library},
+\url{https://github.com/adafruit/Adafruit_SSD1306}, 2024.
+
+\bibitem{albumentations}
+A.~Buslaev et~al.,
+\textit{Albumentations: Fast and Flexible Image Augmentations},
+Information, 11(2), 125, 2020.
+
+\bibitem{who}
+World Health Organisation,
+\textit{Drowning Fact Sheet},
+\url{https://www.who.int/news-room/fact-sheets/detail/drowning}, 2023.
+
+\end{thebibliography}
+
+\end{document}
